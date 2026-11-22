@@ -64,7 +64,13 @@ def is_android_relevant(title: str) -> bool:
             return False
     # 主题相关性：必须命中"悬浮/带秒/看时间"等真实需求词，否则是答非所问的泛问题（剔除）
     if getattr(config, "REQUIRE_TOPIC", False):
-        if not any(t.lower() in low for t in config.TOPIC_KEYWORDS):
+        topic_hit = any(t.lower() in low for t in config.TOPIC_KEYWORDS)
+        # App/软件推荐类问题（如"有哪些爱不释手的手机应用"）同样对口，但要排除换机/游戏等噪声
+        app_rec_hit = (
+            any(t.lower() in low for t in getattr(config, "APP_REC_KEYWORDS", []))
+            and not any(b.lower() in low for b in getattr(config, "EXCLUDE_APP_REC_KEYWORDS", []))
+        )
+        if not (topic_hit or app_rec_hit):
             return False
     if config.REQUIRE_ANDROID_HINT:
         return any(hint.lower() in low for hint in config.ANDROID_HINT_KEYWORDS)
