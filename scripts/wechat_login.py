@@ -4,6 +4,7 @@
 默认打开有头浏览器，手机扫码登录后保存持久化 profile，并同步备份
 data/auth/wechat_mp_state.json。
 服务器无图形界面时可加 --headless，脚本会保存 debug/wechat_login_qr.png 供扫码。
+有头浏览器启动崩溃或图形环境不可用时，会自动切换到无头扫码模式。
 """
 from __future__ import annotations
 
@@ -11,9 +12,11 @@ import argparse
 import io
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 from PIL import Image
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -91,13 +94,30 @@ def login_wechat_mp(*, headless: bool = False) -> Path:
     storage_path.parent.mkdir(parents=True, exist_ok=True)
 
     profile_dir = Path(mp_cfg.get("profile_dir", "data/auth/wechat_mp_chrome_profile"))
-    with browser_context(
-        storage_state=storage_path,
-        profile_dir=profile_dir,
-        headless=headless,
-        viewport_width=1280,
-        viewport_height=900,
-    ) as context:
+    with ExitStack() as stack:
+        def open_browser(use_headless: bool):
+            return stack.enter_context(browser_context(
+                storage_state=storage_path,
+                profile_dir=profile_dir,
+                headless=use_headless,
+                viewport_width=1280,
+                viewport_height=900,
+            ))
+
+        try:
+            context = open_browser(headless)
+        except PlaywrightError as exc:
+            # 仅对有头启动阶段的崩溃或图形环境错误降级；不掩盖 profile 锁、
+            # 浏览器未安装或页面访问失败等其他错误。
+            message = str(exc)
+            if headless or not any(marker in message for marker in (
+                "signal=SIGTRAP", "Missing X server", "$DISPLAY",
+            )):
+                raise
+            log.warning("有头 Chromium 启动失败，自动切换到无头模式，请扫描终端二维码登录。")
+            headless = True
+            context = open_browser(True)
+
         page = context.new_page()
         page.goto("https://mp.weixin.qq.com/", wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(3000)
