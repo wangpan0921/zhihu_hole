@@ -58,23 +58,31 @@ def is_android_relevant(title: str) -> bool:
     """
     if not title:
         return False
-    low = title.lower()
-    for bad in config.EXCLUDE_KEYWORDS:
-        if bad.lower() in low:
-            return False
+    low = _normalize_match_text(title)
+
+    def hit(words) -> bool:
+        return any(_normalize_match_text(w) in low for w in words)
+
+    if hit(config.EXCLUDE_KEYWORDS):
+        return False
     # 主题相关性：必须命中"悬浮/带秒/看时间"等真实需求词，否则是答非所问的泛问题（剔除）
     if getattr(config, "REQUIRE_TOPIC", False):
-        topic_hit = any(t.lower() in low for t in config.TOPIC_KEYWORDS)
+        topic_hit = hit(config.TOPIC_KEYWORDS)
         # App/软件推荐类问题（如"有哪些爱不释手的手机应用"）同样对口，但要排除换机/游戏等噪声
         app_rec_hit = (
-            any(t.lower() in low for t in getattr(config, "APP_REC_KEYWORDS", []))
-            and not any(b.lower() in low for b in getattr(config, "EXCLUDE_APP_REC_KEYWORDS", []))
+            hit(getattr(config, "APP_REC_KEYWORDS", []))
+            and not hit(getattr(config, "EXCLUDE_APP_REC_KEYWORDS", []))
         )
         if not (topic_hit or app_rec_hit):
             return False
     if config.REQUIRE_ANDROID_HINT:
-        return any(hint.lower() in low for hint in config.ANDROID_HINT_KEYWORDS)
+        return hit(config.ANDROID_HINT_KEYWORDS)
     return True
+
+
+def _normalize_match_text(text: str) -> str:
+    """关键词匹配前统一格式：转小写并去掉所有空白，避免"安卓 APP"对不上"安卓app"。"""
+    return re.sub(r"\s+", "", text or "").lower()
 
 
 def _canonical_zhihu_question_url(href: str) -> str:
@@ -145,7 +153,7 @@ def search_zhihu_leads(
                             continue
                         if not is_android_relevant(title):
                             skipped += 1
-                            log.info("跳过非安卓线索：%s", title[:40])
+                            log.info("跳过不相关线索：%s", title[:40])
                             continue
                         leads.append(Lead(platform="zhihu", title=title, url=href))
                     except Exception:  # noqa: BLE001
@@ -154,7 +162,7 @@ def search_zhihu_leads(
                     break
                 hb.human_scroll(page, times=1)
                 hb.human_pause(1, 2)
-    log.info("知乎收集到 %d 条安卓相关线索（过滤掉 %d 条非安卓）", len(leads), skipped)
+    log.info("知乎收集到 %d 条相关线索（过滤掉 %d 条不相关）", len(leads), skipped)
     return leads
 
 
@@ -223,12 +231,12 @@ def generic_search_leads(platform: str, keywords: list[str], limit: int) -> list
                         continue
                     if not is_android_relevant(title):
                         skipped += 1
-                        log.info("[%s] 跳过非安卓线索：%s", platform, title[:40])
+                        log.info("[%s] 跳过不相关线索：%s", platform, title[:40])
                         continue
                     leads.append(Lead(platform=platform, title=title, url=url))
                 except Exception:  # noqa: BLE001
                     continue
-    log.info("[%s] 收集到 %d 条安卓相关线索（过滤掉 %d 条非安卓）", platform, len(leads), skipped)
+    log.info("[%s] 收集到 %d 条相关线索（过滤掉 %d 条不相关）", platform, len(leads), skipped)
     return leads
 
 
