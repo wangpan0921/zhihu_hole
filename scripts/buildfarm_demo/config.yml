@@ -1,0 +1,26 @@
+digestFunction: SHA256
+prometheusPort: 0
+backplane:
+  redisUri: redis://redis:6379
+  queues:
+    - name: cpu
+      allowUnmatched: true
+      properties:
+        - name: '*'
+          value: '*'
+server:
+  name: shard
+  port: 8980
+worker:
+  publicName: worker:8981
+  port: 8981
+  root: /tmp/worker
+  executeStageWidth: 1
+  sandboxSettings:
+    alwaysUseCgroups: false
+  dequeueMatchSettings:
+    allowUnmatched: true
+  storages:
+    - type: FILESYSTEM
+      path: cache
+      maxSizeBytes: 268435456

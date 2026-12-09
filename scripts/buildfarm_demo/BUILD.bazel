@@ -1,0 +1,6 @@
+genrule(
+    name = "hello",
+    srcs = ["message.txt"],
+    outs = ["hello.txt"],
+    cmd = "sleep 2; LC_ALL=C tr '[:lower:]' '[:upper:]' < $(location message.txt) > $@",
+)

@@ -1,0 +1,29 @@
+services:
+  redis:
+    image: redis:7.2.4
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  server:
+    image: bazelbuild/buildfarm-server:2.18.1
+    environment:
+      CONFIG_PATH: /config/config.yml
+    volumes:
+      - ./config.yml:/config/config.yml:ro
+    ports:
+      - "127.0.0.1:18980:8980"
+    depends_on:
+      redis:
+        condition: service_healthy
+  worker:
+    image: bazelbuild/buildfarm-worker:2.18.1
+    environment:
+      CONFIG_PATH: /config/config.yml
+    volumes:
+      - ./config.yml:/config/config.yml:ro
+    depends_on:
+      redis:
+        condition: service_healthy
